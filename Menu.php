@@ -48,6 +48,13 @@ class Menu extends ProdukBase {
         return null;
     }
 
+    public function tambahMenu($namaMenu, $harga, $idKategori) {
+        $conn = Database::connect();
+        $stmt = $conn->prepare("INSERT INTO menu (nama_menu, harga, id_kategori) VALUES (?, ?, ?)");
+        $stmt->bind_param("sii", $namaMenu, $harga, $idKategori);
+        return $stmt->execute();
+    }
+
     public function getIdMenu() { return $this->idMenu; }
     public function getKategori() { return $this->kategori; }
 }

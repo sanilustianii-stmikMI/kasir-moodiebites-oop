@@ -1,78 +1,116 @@
 <?php
+require_once 'Authorization.php';
 require_once 'Menu.php';
 require_once 'Transaksi.php';
+
+Authorization::cekLogin();
 
 $menuObj = new Menu();
 $trxObj = new Transaksi();
 $pesanError = "";
+$pesanSukses = "";
+
+if (isset($_GET['error']) && $_GET['error'] === 'akses_ditolak') {
+    $pesanError = "Akses ditolak! Fitur tersebut hanya dapat dilakukan oleh Admin.";
+}
 
 if (isset($_POST['proses_transaksi'])) {
     $idMenu = (int) $_POST['id_menu'];
     $jumlah = (int) $_POST['jumlah'];
     $bayar  = (int) $_POST['bayar'];
+    $idUser = (int) $_SESSION['id_user'];
 
     $menuDipilih = $menuObj->getMenuById($idMenu);
     if ($menuDipilih) {
-        $berhasil = $trxObj->prosesBayar($idMenu, $menuDipilih->getHarga(), $jumlah, $bayar);
+        $berhasil = $trxObj->prosesBayar($idMenu, $menuDipilih->getHarga(), $jumlah, $bayar, $idUser);
         if ($berhasil) {
-            header("Location: index.php");
+            header("Location: index.php?sukses=trx");
             exit;
         } else {
-            $pesanError = "Uang pembayaran kurang dari total belanja!";
+            $pesanError = "Uang pembayaran kurang dari total tagihan!";
         }
     }
 }
 
+if (isset($_POST['tambah_menu'])) {
+    Authorization::cekRole('admin');
+    $namaMenu = trim($_POST['nama_menu']);
+    $hargaMenu = (int) $_POST['harga_menu'];
+    $idKategori = (int) $_POST['id_kategori'];
+
+    if ($menuObj->tambahMenu($namaMenu, $hargaMenu, $idKategori)) {
+        header("Location: index.php?sukses=menu");
+        exit;
+    }
+}
+
 if (isset($_GET['hapus'])) {
+    Authorization::cekRole('admin');
     $idHapus = (int) $_GET['hapus'];
     $trxObj->hapusTransaksi($idHapus);
-    header("Location: index.php");
+    header("Location: index.php?sukses=hapus");
     exit;
+}
+
+if (isset($_GET['sukses'])) {
+    if ($_GET['sukses'] === 'trx') $pesanSukses = "Transaksi berhasil disimpan!";
+    if ($_GET['sukses'] === 'menu') $pesanSukses = "Menu baru berhasil ditambahkan!";
+    if ($_GET['sukses'] === 'hapus') $pesanSukses = "Riwayat transaksi berhasil dihapus!";
 }
 
 $daftarMenu = $menuObj->getAllMenu();
 $riwayatTrx = $trxObj->getRiwayatTransaksi();
+$totalOmzet = $trxObj->getTotalPendapatan();
 ?>
 
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Kasir MoodieBites</title>
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #faf7f5; margin: 30px; color: #333; }
-        .container { max-width: 1000px; margin: auto; }
-        .header { background: #5c3a21; color: #fff; padding: 15px 25px; border-radius: 8px; margin-bottom: 20px; }
-        .header h1 { margin: 0; font-size: 22px; }
-        .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 25px; }
-        .form-grid { display: grid; grid-template-columns: 2fr 1fr 1.5fr 1fr; gap: 12px; align-items: end; }
-        label { display: block; font-size: 13px; margin-bottom: 5px; font-weight: 600; }
-        select, input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-        button { background: #d97724; color: #fff; border: none; padding: 9px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%; }
-        button:hover { background: #b86018; }
-        .alert { background: #ffe0e0; color: #b30000; padding: 10px 15px; border-radius: 5px; margin-bottom: 15px; font-size: 14px; }
-        .info-total { margin-top: 12px; font-size: 15px; font-weight: bold; color: #5c3a21; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-        th, td { border-bottom: 1px solid #e6e0dc; padding: 10px; text-align: left; }
-        th { background-color: #f3ece7; color: #5c3a21; }
-        .btn-hapus { color: #c0392b; text-decoration: none; font-weight: 600; font-size: 13px; }
-        .badge { background: #f3ece7; color: #5c3a21; padding: 3px 8px; border-radius: 4px; font-size: 12px; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kasir MoodieBites — POS</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+<nav class="navbar">
+    <div class="brand">MoodieBites POS</div>
+    <div class="user-area">
+        <span>Halo, <strong><?= htmlspecialchars($_SESSION['nama_lengkap']) ?></strong></span>
+        <span class="role-pill"><?= $_SESSION['role'] ?></span>
+        <a href="logout.php" class="btn-logout">Keluar</a>
+    </div>
+</nav>
+
 <div class="container">
-    <div class="header">
-        <h1>Kasir MoodieBites — Point of Sale</h1>
+
+    <?php if ($pesanError != ""): ?>
+        <div class="alert alert-error"><?= $pesanError ?></div>
+    <?php endif; ?>
+
+    <?php if ($pesanSukses != ""): ?>
+        <div class="alert alert-success"><?= $pesanSukses ?></div>
+    <?php endif; ?>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <span>Total Transaksi</span>
+            <h2><?= count($riwayatTrx) ?> Nota</h2>
+        </div>
+        <div class="stat-card">
+            <span>Varian Menu Aktif</span>
+            <h2><?= count($daftarMenu) ?> Menu</h2>
+        </div>
+        <?php if (Authorization::isAdmin()): ?>
+        <div class="stat-card">
+            <span>Total Pendapatan (Khusus Admin)</span>
+            <h2><?= $trxObj->formatRupiah($totalOmzet) ?></h2>
+        </div>
+        <?php endif; ?>
     </div>
 
     <div class="card">
-        <h3 style="margin-top: 0;">Transaksi Baru</h3>
-        
-        <?php if ($pesanError != ""): ?>
-            <div class="alert"><?= $pesanError ?></div>
-        <?php endif; ?>
-
+        <div class="card-title">Input Transaksi Kasir</div>
         <form method="POST">
             <div class="form-grid">
                 <div>
@@ -94,52 +132,90 @@ $riwayatTrx = $trxObj->getRiwayatTransaksi();
                     <input type="number" name="bayar" placeholder="Contoh: 50000" min="1000" required>
                 </div>
                 <div>
-                    <button type="submit" name="proses_transaksi">Bayar</button>
+                    <button type="submit" name="proses_transaksi" class="btn-primary">Proses Bayar</button>
                 </div>
             </div>
-            <div class="info-total" id="tampil_total">Total Tagihan: Rp 18.000</div>
+            <div class="total-banner" id="tampil_total">Total Tagihan: Rp 18.000</div>
         </form>
     </div>
 
+    <?php if (Authorization::isAdmin()): ?>
     <div class="card">
-        <h3 style="margin-top: 0;">Riwayat Penjualan MoodieBites</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Kode Nota</th>
-                    <th>Menu</th>
-                    <th>Kategori</th>
-                    <th>Qty</th>
-                    <th>Total</th>
-                    <th>Bayar</th>
-                    <th>Kembalian</th>
-                    <th>Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($riwayatTrx)): ?>
-                    <tr>
-                        <td colspan="8" style="text-align: center; color: #888;">Belum ada transaksi hari ini.</td>
-                    </tr>
-                <?php else: ?>
-                    <?php foreach ($riwayatTrx as $t): ?>
-                    <tr>
-                        <td><strong><?= $t->getKodeTrx() ?></strong></td>
-                        <td><?= $t->getNamaMenu() ?></td>
-                        <td><span class="badge"><?= $t->getKategori() ?></span></td>
-                        <td><?= $t->getJumlah() ?>x</td>
-                        <td><?= $t->formatRupiah($t->getTotalHarga()) ?></td>
-                        <td><?= $t->formatRupiah($t->getBayar()) ?></td>
-                        <td><?= $t->formatRupiah($t->getKembalian()) ?></td>
-                        <td>
-                            <a href="index.php?hapus=<?= $t->getIdTransaksi() ?>" class="btn-hapus" onclick="return confirm('Hapus riwayat transaksi ini?')">Hapus</a>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </tbody>
-        </table>
+        <div class="card-title">Kelola Menu Baru (Akses Admin)</div>
+        <form method="POST">
+            <div class="form-grid-admin">
+                <div>
+                    <label>Nama Menu Baru</label>
+                    <input type="text" name="nama_menu" placeholder="Contoh: Red Velvet Lava" required>
+                </div>
+                <div>
+                    <label>Kategori</label>
+                    <select name="id_kategori" required>
+                        <option value="1">Snacks & Bites</option>
+                        <option value="2">Beverages</option>
+                        <option value="3">Dessert</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Harga (Rp)</label>
+                    <input type="number" name="harga_menu" placeholder="Contoh: 20000" min="1000" required>
+                </div>
+                <div>
+                    <button type="submit" name="tambah_menu" class="btn-secondary">Tambah Menu</button>
+                </div>
+            </div>
+        </form>
     </div>
+    <?php endif; ?>
+
+    <div class="card">
+        <div class="card-title">Riwayat Penjualan MoodieBites</div>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Kode Nota</th>
+                        <th>Menu</th>
+                        <th>Kategori</th>
+                        <th>Qty</th>
+                        <th>Total</th>
+                        <th>Bayar</th>
+                        <th>Kembalian</th>
+                        <th>Dilayani Oleh</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($riwayatTrx)): ?>
+                        <tr>
+                            <td colspan="9" style="text-align: center; color: #8c7b72;">Belum ada transaksi tercatat.</td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($riwayatTrx as $t): ?>
+                        <tr>
+                            <td><strong><?= $t->getKodeTrx() ?></strong></td>
+                            <td><?= htmlspecialchars($t->getNamaMenu()) ?></td>
+                            <td><span class="badge"><?= $t->getKategori() ?></span></td>
+                            <td><?= $t->getJumlah() ?>x</td>
+                            <td><?= $t->formatRupiah($t->getTotalHarga()) ?></td>
+                            <td><?= $t->formatRupiah($t->getBayar()) ?></td>
+                            <td><?= $t->formatRupiah($t->getKembalian()) ?></td>
+                            <td><?= htmlspecialchars($t->getNamaKasir()) ?></td>
+                            <td>
+                                <?php if (Authorization::isAdmin()): ?>
+                                    <a href="index.php?hapus=<?= $t->getIdTransaksi() ?>" class="btn-hapus" onclick="return confirm('Hapus riwayat transaksi ini?')">Hapus</a>
+                                <?php else: ?>
+                                    <span class="locked-text">Hanya Admin</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
 </div>
 
 <script>

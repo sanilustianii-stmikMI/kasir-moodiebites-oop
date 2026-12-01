@@ -10,9 +10,9 @@ class Transaksi extends ProdukBase {
     private $totalHarga;
     private $bayar;
     private $kembalian;
-    private $waktu;
+    private $namaKasir;
 
-    public function __construct($idTrx = null, $kodeTrx = "", $namaMenu = "", $kategori = "", $harga = 0, $jumlah = 0, $total = 0, $bayar = 0, $kembalian = 0, $waktu = "") {
+    public function __construct($idTrx = null, $kodeTrx = "", $namaMenu = "", $kategori = "", $harga = 0, $jumlah = 0, $total = 0, $bayar = 0, $kembalian = 0, $namaKasir = "") {
         parent::__construct($namaMenu, $harga);
         $this->idTransaksi = $idTrx;
         $this->kodeTrx = $kodeTrx;
@@ -21,14 +21,14 @@ class Transaksi extends ProdukBase {
         $this->totalHarga = $total;
         $this->bayar = $bayar;
         $this->kembalian = $kembalian;
-        $this->waktu = $waktu;
+        $this->namaKasir = $namaKasir;
     }
 
     public static function generateKode() {
         return "MB-" . date("ymd") . rand(100, 999);
     }
 
-    public function prosesBayar($idMenu, $hargaSatuan, $jumlah, $uangBayar) {
+    public function prosesBayar($idMenu, $hargaSatuan, $jumlah, $uangBayar, $idUser) {
         $total = $hargaSatuan * $jumlah;
         if ($uangBayar < $total) {
             return false;
@@ -38,18 +38,19 @@ class Transaksi extends ProdukBase {
         $kode = self::generateKode();
 
         $conn = Database::connect();
-        $stmt = $conn->prepare("INSERT INTO transaksi (kode_trx, id_menu, jumlah, total_harga, bayar, kembalian) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("siiiii", $kode, $idMenu, $jumlah, $total, $uangBayar, $kembalian);
+        $stmt = $conn->prepare("INSERT INTO transaksi (kode_trx, id_menu, jumlah, total_harga, bayar, kembalian, id_user) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("siiiiii", $kode, $idMenu, $jumlah, $total, $uangBayar, $kembalian, $idUser);
         return $stmt->execute();
     }
 
     public function getRiwayatTransaksi() {
         $conn = Database::connect();
         $sql = "SELECT t.id_transaksi, t.kode_trx, m.nama_menu, k.nama_kategori, m.harga, 
-                       t.jumlah, t.total_harga, t.bayar, t.kembalian, t.waktu_transaksi
+                       t.jumlah, t.total_harga, t.bayar, t.kembalian, u.nama_lengkap
                 FROM transaksi t
                 JOIN menu m ON t.id_menu = m.id_menu
                 JOIN kategori k ON m.id_kategori = k.id_kategori
+                JOIN users u ON t.id_user = u.id_user
                 ORDER BY t.id_transaksi DESC";
         
         $result = $conn->query($sql);
@@ -66,10 +67,16 @@ class Transaksi extends ProdukBase {
                 $row['total_harga'],
                 $row['bayar'],
                 $row['kembalian'],
-                $row['waktu_transaksi']
+                $row['nama_lengkap']
             );
         }
         return $riwayat;
+    }
+
+    public function getTotalPendapatan() {
+        $conn = Database::connect();
+        $res = $conn->query("SELECT SUM(total_harga) AS omzet FROM transaksi")->fetch_assoc();
+        return $res['omzet'] ?? 0;
     }
 
     public function hapusTransaksi($id) {
@@ -86,5 +93,5 @@ class Transaksi extends ProdukBase {
     public function getTotalHarga() { return $this->totalHarga; }
     public function getBayar() { return $this->bayar; }
     public function getKembalian() { return $this->kembalian; }
-    public function getWaktu() { return $this->waktu; }
+    public function getNamaKasir() { return $this->namaKasir; }
 }
