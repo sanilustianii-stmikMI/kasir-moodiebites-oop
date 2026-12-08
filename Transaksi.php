@@ -1,8 +1,11 @@
 <?php
 require_once 'Database.php';
 require_once 'ProdukBase.php';
+require_once 'MencatatAktivitas.php';
 
 class Transaksi extends ProdukBase {
+    use MencatatAktivitas;
+
     private $idTransaksi;
     private $kodeTrx;
     private $kategori;
@@ -31,6 +34,7 @@ class Transaksi extends ProdukBase {
     public function prosesBayar($idMenu, $hargaSatuan, $jumlah, $uangBayar, $idUser) {
         $total = $hargaSatuan * $jumlah;
         if ($uangBayar < $total) {
+            $this->catatAktivitas("Gagal memproses transaksi: nominal bayar kurang dari " . $this->formatRupiah($total));
             return false;
         }
 
@@ -40,7 +44,12 @@ class Transaksi extends ProdukBase {
         $conn = Database::connect();
         $stmt = $conn->prepare("INSERT INTO transaksi (kode_trx, id_menu, jumlah, total_harga, bayar, kembalian, id_user) VALUES (?, ?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("siiiiii", $kode, $idMenu, $jumlah, $total, $uangBayar, $kembalian, $idUser);
-        return $stmt->execute();
+        $berhasil = $stmt->execute();
+
+        if ($berhasil) {
+            $this->catatAktivitas("Transaksi berhasil dicatat (" . $kode . ") senilai " . $this->formatRupiah($total));
+        }
+        return $berhasil;
     }
 
     public function getRiwayatTransaksi() {
@@ -70,6 +79,7 @@ class Transaksi extends ProdukBase {
                 $row['nama_lengkap']
             );
         }
+        $this->catatAktivitas("Menampilkan data riwayat penjualan (" . count($riwayat) . " nota)");
         return $riwayat;
     }
 
@@ -83,7 +93,12 @@ class Transaksi extends ProdukBase {
         $conn = Database::connect();
         $stmt = $conn->prepare("DELETE FROM transaksi WHERE id_transaksi = ?");
         $stmt->bind_param("i", $id);
-        return $stmt->execute();
+        $berhasil = $stmt->execute();
+
+        if ($berhasil) {
+            $this->catatAktivitas("Menghapus data transaksi ID #" . $id);
+        }
+        return $berhasil;
     }
 
     public function getIdTransaksi() { return $this->idTransaksi; }

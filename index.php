@@ -5,6 +5,13 @@ require_once 'Transaksi.php';
 
 Authorization::cekLogin();
 
+if (!isset($_SESSION['log_menu'])) {
+    $_SESSION['log_menu'] = [];
+}
+if (!isset($_SESSION['log_transaksi'])) {
+    $_SESSION['log_transaksi'] = [];
+}
+
 $menuObj = new Menu();
 $trxObj = new Transaksi();
 $pesanError = "";
@@ -23,6 +30,9 @@ if (isset($_POST['proses_transaksi'])) {
     $menuDipilih = $menuObj->getMenuById($idMenu);
     if ($menuDipilih) {
         $berhasil = $trxObj->prosesBayar($idMenu, $menuDipilih->getHarga(), $jumlah, $bayar, $idUser);
+        $_SESSION['log_menu'] = array_merge($_SESSION['log_menu'], $menuObj->tampilkanRiwayatAktivitas());
+        $_SESSION['log_transaksi'] = array_merge($_SESSION['log_transaksi'], $trxObj->tampilkanRiwayatAktivitas());
+
         if ($berhasil) {
             header("Location: index.php?sukses=trx");
             exit;
@@ -39,6 +49,7 @@ if (isset($_POST['tambah_menu'])) {
     $idKategori = (int) $_POST['id_kategori'];
 
     if ($menuObj->tambahMenu($namaMenu, $hargaMenu, $idKategori)) {
+        $_SESSION['log_menu'] = array_merge($_SESSION['log_menu'], $menuObj->tampilkanRiwayatAktivitas());
         header("Location: index.php?sukses=menu");
         exit;
     }
@@ -48,6 +59,7 @@ if (isset($_GET['hapus'])) {
     Authorization::cekRole('admin');
     $idHapus = (int) $_GET['hapus'];
     $trxObj->hapusTransaksi($idHapus);
+    $_SESSION['log_transaksi'] = array_merge($_SESSION['log_transaksi'], $trxObj->tampilkanRiwayatAktivitas());
     header("Location: index.php?sukses=hapus");
     exit;
 }
@@ -61,6 +73,9 @@ if (isset($_GET['sukses'])) {
 $daftarMenu = $menuObj->getAllMenu();
 $riwayatTrx = $trxObj->getRiwayatTransaksi();
 $totalOmzet = $trxObj->getTotalPendapatan();
+
+$logObjekMenu = array_slice(array_merge($_SESSION['log_menu'], $menuObj->tampilkanRiwayatAktivitas()), -6);
+$logObjekTrx  = array_slice(array_merge($_SESSION['log_transaksi'], $trxObj->tampilkanRiwayatAktivitas()), -6);
 ?>
 
 <!DOCTYPE html>
@@ -213,6 +228,28 @@ $totalOmzet = $trxObj->getTotalPendapatan();
                     <?php endif; ?>
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">Log Aktivitas Objek</div>
+        <div class="log-grid">
+            <div class="log-box">
+                <h4>Riwayat Objek Menu </h4>
+                <ul class="log-list">
+                    <?php foreach (array_reverse($logObjekMenu) as $log): ?>
+                        <li><?= htmlspecialchars($log) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+            <div class="log-box">
+                <h4>Riwayat Objek Transaksi </h4>
+                <ul class="log-list">
+                    <?php foreach (array_reverse($logObjekTrx) as $log): ?>
+                        <li><?= htmlspecialchars($log) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
         </div>
     </div>
 
